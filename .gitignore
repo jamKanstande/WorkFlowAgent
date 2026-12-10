@@ -1,0 +1,35 @@
+# --- 敏感配置与密钥（严禁提交）---
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# --- 个人本地数据库与运行时状态（含个人日程与记忆数据）---
+backend/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# --- Python 虚拟环境与缓存 ---
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# --- 前端依赖与构建产物 ---
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# --- 个人学习记录与 IDE/系统文件 ---
+pgsql_study_progress.md
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

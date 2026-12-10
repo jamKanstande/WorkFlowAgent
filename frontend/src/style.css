@@ -1,0 +1,796 @@
+/*
+ * WorkFlowAgent 设计系统
+ * 参考 Sunsama / Notion Calendar / Reclaim.ai / Amie / Linear 的核心视觉原则：
+ * 1. 暖白底色 + 极浅分割线，靠留白和字号层级组织信息，克制边框与色块
+ * 2. 时长独立右对齐等宽字体（如 1:30），优先级低饱和不抢戏，绿色仅用于“已完成”
+ * 3. 时间轴用极浅刻度与浅灰留白表示空档；AI 面板用冲突三件套 + Linear 轻时间线活动流
+ */
+
+:root {
+  --bg: #f7f6f3;           /* 暖白底色（Sunsama 风格，长时间看不刺眼） */
+  --surface: #ffffff;
+  --surface-warm: #fbfaf8;
+  --surface-gap: #f1f1ef;  /* 空档浅灰留白（Reclaim 风格） */
+  --line: #e9e8e4;         /* 极浅分割线 */
+  --line-soft: #f2f1ed;
+  --text: #18191c;
+  --text-2: #5b616b;
+  --text-3: #8c929c;
+
+  --primary: #5b54d6;      /* 低饱和靛紫（AI 建议 / 主操作） */
+  --primary-hover: #4b44c4;
+  --primary-soft: #eeedfb;
+  --primary-border: #dcd9f7;
+
+  --ok: #1e8e5a;           /* 唯一绿色：仅用于“已完成” */
+  --ok-soft: #e9f6ef;
+
+  --warn: #b46916;         /* 冲突提醒橙 */
+  --warn-soft: #fbf2e4;
+  --warn-border: #f3d9b1;
+
+  --danger: #c83e3b;
+  --danger-soft: #fdf0f0;
+
+  /* 四象限低饱和优先级色（用于左色条/圆点与轻标签） */
+  --p0: #d14d4a;
+  --p0-soft: #fdf0ef;
+  --p1: #c97b1e;
+  --p1-soft: #fcf4e8;
+  --p2: #4b6fd8;
+  --p2-soft: #eef2fc;
+  --p3: #858c96;
+  --p3-soft: #f2f3f5;
+
+  --radius: 10px;
+  --radius-sm: 7px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Microsoft YaHei", Inter, sans-serif;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --- 顶部极简导航栏 --- */
+.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+.brand-sub {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-left: 8px;
+  font-weight: 400;
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.status-dot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.status-dot.warn {
+  background: var(--warn);
+}
+
+/* --- 控件与按钮（克制、轻盈） --- */
+.input, .select, .textarea, .date-input {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.input:focus, .select:focus, .textarea:focus, .date-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(91, 84, 214, 0.1);
+}
+
+.textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 88px;
+  line-height: 1.55;
+}
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-warm);
+  color: var(--text);
+  border-color: #d8d6d0;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: #fff;
+}
+
+.btn-ok {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+}
+
+.btn-ok:hover:not(:disabled) {
+  background: #17784b;
+  color: #fff;
+}
+
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-3);
+  padding: 4px 7px;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--line-soft);
+  color: var(--text);
+  border-color: transparent;
+}
+
+.btn-ghost-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.btn-sm {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+/* --- 三栏主工作区（左任务池 / 中时间轴 / 右 AI 排期面板） --- */
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1.15fr) minmax(360px, 0.95fr);
+  gap: 1px;
+  background: var(--line); /* 用 1px 极浅分割线隔开三栏，去掉厚重卡片外框 */
+  min-height: calc(100vh - 53px);
+}
+
+@media (max-width: 1180px) {
+  .workspace {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    background: var(--bg);
+    padding: 12px;
+  }
+}
+
+.col {
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.col-tasks {
+  background: var(--surface-warm); /* 左侧任务池用柔和暖白，与中间时间轴形成自然区分 */
+}
+
+.col-header {
+  padding: 14px 18px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.col-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text);
+  letter-spacing: -0.2px;
+}
+
+.col-meta {
+  font-size: 12px;
+  color: var(--text-3);
+  font-family: var(--mono);
+}
+
+.col-body {
+  padding: 4px 18px 24px;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Amie 风格：小标题只用 12px 灰字，不做加粗色块 */
+.section-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.4px;
+  margin: 8px 0 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* --- 左栏：Sunsama 风格任务池 --- */
+.add-task-trigger {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed #d8d6cf;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.add-task-trigger:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.add-task-form {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 2px 6px rgba(24, 25, 28, 0.04);
+}
+
+.add-task-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 任务行：无边框，靠间距与极浅底线分组；仅四件事：勾选框、标题、优先级轻标签、右对齐等宽时长 */
+.task-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 8px;
+  border-radius: var(--radius-sm);
+  border-bottom: 1px solid var(--line-soft);
+  transition: background 0.12s;
+}
+
+.task-row:hover {
+  background: #f1efe9;
+}
+
+.task-row.done {
+  opacity: 0.55;
+}
+
+.task-row.done .task-row-title {
+  text-decoration: line-through;
+  color: var(--text-3);
+}
+
+.task-check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ok);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.task-row-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  cursor: pointer;
+}
+
+.task-row-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.dur-mono {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-3);
+  min-width: 34px;
+  text-align: right;
+}
+
+.row-del {
+  opacity: 0;
+  transition: opacity 0.12s;
+  font-size: 12px;
+  padding: 2px 5px;
+}
+
+.task-row:hover .row-del,
+.timeline-block:hover .row-del {
+  opacity: 1;
+}
+
+/* 低饱和优先级轻徽标 */
+.prio-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 5px;
+  line-height: 1.5;
+  flex-shrink: 0;
+}
+
+.prio-P0 { background: var(--p0-soft); color: var(--p0); }
+.prio-P1 { background: var(--p1-soft); color: var(--p1); }
+.prio-P2 { background: var(--p2-soft); color: var(--p2); }
+.prio-P3 { background: var(--p3-soft); color: var(--p3); }
+
+/* --- 中栏：Notion Calendar + Reclaim 风格单列时间轴 --- */
+.timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 空档留白条（Reclaim 风格：浅灰留白，不用虚线框） */
+.timeline-gap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-gap);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.timeline-gap-time {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+/* 时间块卡片（低饱和色 + 小圆角 + 左侧优先级色条） */
+.timeline-block {
+  position: relative;
+  border-radius: 8px;
+  padding: 11px 14px 10px 15px;
+  background: var(--surface-warm);
+  border: 1px solid var(--line);
+  border-left: 3.5px solid var(--p2);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.timeline-block.prio-border-P0 { border-left-color: var(--p0); background: #fffbfa; }
+.timeline-block.prio-border-P1 { border-left-color: var(--p1); background: #fffdf9; }
+.timeline-block.prio-border-P2 { border-left-color: var(--p2); background: #fafbff; }
+.timeline-block.prio-border-P3 { border-left-color: var(--p3); background: var(--surface-warm); }
+
+/* 唯一绿色：已完成状态 */
+.timeline-block.done {
+  border-left-color: var(--ok);
+  background: var(--ok-soft);
+  border-color: #cdebd9;
+}
+
+.timeline-block.done .block-title {
+  text-decoration: line-through;
+  color: var(--text-2);
+}
+
+.block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.block-head-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.block-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.block-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.block-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 分点项：Amie 风格圆点列表，安静不杂乱 */
+.subtask-list {
+  margin: 7px 0 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.subtask-list li {
+  line-height: 1.5;
+}
+
+/* Linear 风格单行 AI 排期说明（不再用厚重灰底长文块） */
+.ai-inline-note {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  color: var(--text-3);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ai-inline-tag {
+  color: var(--primary);
+  font-weight: 600;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+/* --- 右栏：Reclaim 冲突三件套 + Amie 内联动作 + Linear 轻活动流 --- */
+.ai-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.checkbox-label {
+  font-size: 12px;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* Reclaim 冲突三件套：1. 橙色 Conflict Alert 徽标 */
+.conflict-card {
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: var(--warn);
+}
+
+.conflict-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  background: #f5d8aa;
+  color: #8f4f08;
+  padding: 1px 7px;
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+/* Reclaim 冲突三件套：2. 紫色 RECOMMENDATION 卡片 */
+.rec-card {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rec-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rec-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.rec-summary {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.status-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+}
+
+.status-chip.done {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: #bfe6d0;
+}
+
+.status-chip.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: var(--warn-border);
+}
+
+/* 草案里的精简卡片 */
+.draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.draft-item {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+.draft-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Linear 风格轻活动时间线（替代原来的黑底终端框） */
+.activity-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 2px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.activity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.activity-dot.waiting {
+  background: var(--warn);
+}
+
+.activity-dot.ok {
+  background: var(--ok);
+}
+
+.activity-node {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 提示条与空状态 */
+.banner-wrap {
+  padding: 10px 24px 0;
+}
+
+.alert {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+}
+
+.alert-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid #f7cccc;
+}
+
+.alert-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border: 1px solid #bfe6d0;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px 14px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* 弹窗（习惯记忆 / 晚间复盘） */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 25, 28, 0.35);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 50;
+}
+
+.modal-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  max-width: 560px;
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  box-shadow: 0 16px 40px rgba(24, 25, 28, 0.14);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
