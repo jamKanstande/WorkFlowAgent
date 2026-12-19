@@ -29,6 +29,8 @@
    * 暖白低饱和配色，左栏精简任务池（四象限轻标签 + 右对齐等宽时长）、中栏单列时间轴（自动计算并展示浅灰留白空档 + 完整分点清单）、右栏 AI 排期引擎（冲突提醒 + 建议卡片 + 内联审批 + 轻活动时间线）。
 6. **个人习惯记忆与晚间 AI 复盘**
    * 支持自定义工作习惯记忆（如深度工作窗口、午休保护、任务缓冲），每次排期自动注入上下文；晚间一键统计完成率、识别瓶颈并给出明日重排建议。
+7. **标准 MCP Server 协议接入（Tools & Resources）**
+   * 基于官方 Python `mcp` SDK v2（`MCPServer`）封装 [mcp_server.py](backend/mcp_server.py)，暴露 9 个标准 MCP Tools 与 `workflow://today` 只读资源，支持 Cursor / Claude Desktop 通过 `stdio` 或 `streamable-http` 直接操控任务与日程，且保留两阶段 HITL 安全审批边界。
 
 ---
 
@@ -37,6 +39,7 @@
 | 层级 | 技术选型 | 说明 |
 | :--- | :--- | :--- |
 | **Agent 编排** | LangGraph + `SqliteSaver` | 有状态图编排、条件边反思循环、HITL 中断与持久化恢复 |
+| **工具通信协议** | 官方 Python `mcp` SDK v2 (`MCPServer`) | 标准 MCP Server（9 个 Tools + `workflow://today` Resource，支持 stdio/Streamable HTTP） |
 | **大模型接入** | `langchain-google-genai` (Gemini) | 结构化输出（Structured Output），支持低温度稳定排期 |
 | **后端服务** | FastAPI + Pydantic v2 + SQLite | RESTful API、自动轻量字段迁移、双向状态联动 |
 | **前端工作台** | Vue 3 + TypeScript + Vite | 三栏效率工作台、按日期分组预览、零重型 UI 依赖 |
@@ -128,6 +131,7 @@ sequenceDiagram
 ├── backend/
 │   ├── .env.example                    # 环境变量模板（不含真实密钥）
 │   ├── requirements.txt                # Python 依赖清单
+│   ├── mcp_server.py                   # 标准 MCP Server（MCPServer，支持 Cursor/Claude 接入）
 │   ├── app/
 │   │   ├── config.py                   # 全局配置加载（pydantic-settings）
 │   │   ├── schemas.py                  # Pydantic 接口契约与 LLM 结构化输出模型
@@ -136,7 +140,8 @@ sequenceDiagram
 │   │   └── agent/
 │   │       └── planner_graph.py        # LangGraph 状态机（自愈循环 + 熔断 + HITL + 复盘）
 │   └── tests/
-│       └── test_reflection_loop.py     # 4 场景离线单元测试（Mock LLM，零 Token 消耗）
+│       ├── test_reflection_loop.py     # 4 场景离线单元测试（Mock LLM，零 Token 消耗）
+│       └── test_mcp_server.py          # MCP Server 真实 stdio 端到端协议测试
 └── frontend/
     ├── package.json
     ├── vite.config.ts                  # /api 反向代理配置
@@ -174,12 +179,30 @@ npm run dev
 ```
 启动后访问 `http://localhost:5173`。
 
-### 4. 运行离线单元测试（无需 API Key）
+### 4. 运行离线单元测试与 MCP 端到端测试（无需 API Key）
 ```bash
 cd backend
 # Windows PowerShell:
 $env:PYTHONPATH="."; .\.venv\Scripts\python.exe tests\test_reflection_loop.py
+$env:PYTHONPATH="."; .\.venv\Scripts\python.exe tests\test_mcp_server.py
 ```
+
+### 5. 作为标准 MCP Server 接入 Cursor / Claude Desktop
+在 Cursor 或 Claude Desktop 的 MCP 配置文件中加入以下配置（路径按本机实际目录调整）：
+```json
+{
+  "mcpServers": {
+    "workflow-agent": {
+      "command": "d:\\Agent项目\\backend\\.venv\\Scripts\\python.exe",
+      "args": ["d:\\Agent项目\\backend\\mcp_server.py"],
+      "env": {
+        "PYTHONPATH": "d:\\Agent项目\\backend"
+      }
+    }
+  }
+}
+```
+接入后可直接在外部 AI 客户端中对话调用：`查看今天的时间轴`、`新增一个 P0 任务`、`帮我把这几件事规划到未来 3 天（先生成草案给我确认）` 等。
 
 ---
 
@@ -188,7 +211,7 @@ $env:PYTHONPATH="."; .\.venv\Scripts\python.exe tests\test_reflection_loop.py
 - [x] 单日/多日计划规划（1~14 天跨度，按日期分组校验与落库）
 - [x] LangGraph 条件边冲突自愈重排 + `max_retries` 熔断防死锁
 - [x] 三层防重复排期 + 任务池与时间轴双向完成状态联动
-- [ ] 封装标准 **MCP Server**（支持 Cursor / Claude Desktop 直接读写任务与日程）
+- [x] 封装标准 **MCP Server**（9 个标准 Tools + `workflow://today` Resource + 真实 stdio 端到端测试）
 - [ ] 构建 25+ 条边界场景的 **自动化评测脚本（Eval）**，输出排期准确率与耗时报告
 - [ ] 支持 **PostgreSQL + `PostgresSaver` + `pgvector`** 生产化持久化与语义记忆检索
 - [ ] 提供 `docker-compose.yml` 一键私有化部署

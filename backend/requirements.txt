@@ -7,3 +7,4 @@ langgraph>=0.2.60
 langgraph-checkpoint-sqlite>=2.0.0
 langchain-core>=0.3.25
 langchain-google-genai>=2.0.8
+mcp>=1.2.0
